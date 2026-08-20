@@ -30,9 +30,6 @@ app.use(cors());
 app.use(express.json());
 app.use(morgan(':method :url :status :res[content-length] - :response-time ms'));
 
-// Serve static frontend files from the 'public' directory
-app.use(express.static(path.join(__dirname, 'public')));
-
 // Multer storage configuration with security and validation checks
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -124,26 +121,25 @@ app.get('/api/download/:filename', (req, res) => {
 });
 
 // ==============================================================================
-// UI ROUTING (THE FIX FOR YOUR SCREENSHOT)
+// UI ROUTING (UPDATED TO TARGET THE ROOT DIRECTORY)
 // ==============================================================================
 
-// Explicitly serve the frontend UI on the root URL
+// Explicitly serve the frontend UI from the root where you placed it
 app.get('/', (req, res) => {
-    const indexPath = path.join(__dirname, 'public', 'index.html');
+    const indexPath = path.join(__dirname, 'index.html'); // Removed 'public' folder requirement
     if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
     } else {
         res.status(404).send(`
-            <h2>Initialization Error</h2>
-            <p>The server is running, but it cannot find the UI file.</p>
-            <p>Please check your GitHub repository and make sure the frontend HTML file is located exactly at: <b>public/index.html</b></p>
+            <h2>Critical Error</h2>
+            <p>Cannot find index.html. Ensure it is saved in the main repository folder.</p>
         `);
     }
 });
 
 // Catch-all route for any other URL to push back to the main UI
 app.get('*', (req, res) => {
-    const indexPath = path.join(__dirname, 'public', 'index.html');
+    const indexPath = path.join(__dirname, 'index.html');
     if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
     } else {
