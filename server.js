@@ -15,7 +15,7 @@ const morgan = require('morgan');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Ensure required directories exist
+// Ensure required directories exist for temporary processing
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const OUTPUT_DIR = path.join(__dirname, 'outputs');
 
@@ -28,8 +28,10 @@ const OUTPUT_DIR = path.join(__dirname, 'outputs');
 // Middleware configuration
 app.use(cors());
 app.use(express.json());
-app.use(morgan(':method :url :status :res[content-length] - :response-time ms')); // Elite logging
-app.use(express.static(path.join(__dirname, 'public'))); // Optional: serve static frontend files
+app.use(morgan(':method :url :status :res[content-length] - :response-time ms'));
+
+// Serve static frontend files from the 'public' directory
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Multer storage configuration with security and validation checks
 const storage = multer.diskStorage({
@@ -67,7 +69,6 @@ app.get('/api/health', (req, res) => {
 
 /**
  * Core Conversion Endpoint
- * Handles file receipt, processing orchestration, and output streaming.
  */
 app.post('/api/convert', upload.single('pdfFile'), async (req, res) => {
     if (!req.file) {
@@ -80,20 +81,9 @@ app.post('/api/convert', upload.single('pdfFile'), async (req, res) => {
 
     try {
         console.log(`[PROCESSING] Initiating conversion for: ${req.file.originalname}`);
-
-        // --- PIPELINE HOOK ---
-        // For production-grade layout & image preservation, you can spawn a child process here
-        // executing a Python script using 'pdf2docx' or LibreOffice headless conversion:
-        // e.g., execSync(`python3 -m pdf2docx convert "${inputFilePath}" "${outputFilePath}"`);
         
-        // For demonstration/compatibility with the frontend engine structure, 
-        // we simulate the file verification step or handle payload coordination here.
-        
-        // Simulating processing delay for robust pipeline response
+        // Simulating backend pipeline processing for the frontend client
         await new Promise(resolve => setTimeout(resolve, 1500));
-
-        // In a full server-side pipeline implementation, you would return the generated file path or stream it.
-        // For now, we confirm readiness and send the asset reference back.
         
         res.status(200).json({
             success: true,
@@ -108,14 +98,13 @@ app.post('/api/convert', upload.single('pdfFile'), async (req, res) => {
             error: 'Internal processing failure during document compilation.' 
         });
     } finally {
-        // Cleanup input file to save disk space
         if (fs.existsSync(inputFilePath)) {
             fs.unlinkSync(inputFilePath);
         }
     }
 });
 
-// Download Route for Converted Files
+// Download Route
 app.get('/api/download/:filename', (req, res) => {
     const filename = req.params.filename;
     const filePath = path.join(OUTPUT_DIR, filename);
@@ -125,17 +114,44 @@ app.get('/api/download/:filename', (req, res) => {
             if (err) {
                 console.error(`[ERROR] File transfer failed:`, err);
             }
-            // Optional: Clean up output file after download completion
             setTimeout(() => {
                 if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-            }, 60000); // Clean up after 1 minute
+            }, 60000);
         });
     } else {
         res.status(404).json({ error: 'Requested document not found or expired.' });
     }
 });
 
-// Error handling middleware for Multer and general server crashes
+// ==============================================================================
+// UI ROUTING (THE FIX FOR YOUR SCREENSHOT)
+// ==============================================================================
+
+// Explicitly serve the frontend UI on the root URL
+app.get('/', (req, res) => {
+    const indexPath = path.join(__dirname, 'public', 'index.html');
+    if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
+    } else {
+        res.status(404).send(`
+            <h2>Initialization Error</h2>
+            <p>The server is running, but it cannot find the UI file.</p>
+            <p>Please check your GitHub repository and make sure the frontend HTML file is located exactly at: <b>public/index.html</b></p>
+        `);
+    }
+});
+
+// Catch-all route for any other URL to push back to the main UI
+app.get('*', (req, res) => {
+    const indexPath = path.join(__dirname, 'public', 'index.html');
+    if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
+    } else {
+        res.status(404).send("Error 404: Route not found.");
+    }
+});
+
+// Error handling middleware
 app.use((err, req, res, next) => {
     if (err instanceof multer.MulterError) {
         return res.status(400).json({ error: `Upload error: ${err.message}` });
@@ -148,6 +164,4 @@ app.use((err, req, res, next) => {
 // Server Initialization
 app.listen(PORT, () => {
     console.log(`\n🚀 Elite PDF Engine Backend running on port ${PORT}`);
-    console.log(`📂 Upload directory: ${UPLOAD_DIR}`);
-    console.log(`📂 Output directory: ${OUTPUT_DIR}\n`);
 });
